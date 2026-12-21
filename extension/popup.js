@@ -59,7 +59,7 @@ function showRoute(value) {
   } else {
     els.route.textContent = routeLabels(provider, detection?.detect)[value] || '';
   }
-  els.model.textContent = modelNote(provider, value, detection?.detect, choice());
+  els.model.textContent = modelNote(provider, value, detection?.detect, choice(), detection?.claudeSeen);
 }
 
 // ---- Version and Effort: the model and effort this provider runs, Default leaving it to the tool ----

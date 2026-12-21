@@ -60,7 +60,7 @@ from pathlib import Path
 ###############################################################################
 
 HOST_NAME = "com.ytclaude.summarizer"
-HOST_VERSION = "1.9.2"
+HOST_VERSION = "1.10.0"
 IS_WINDOWS = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
 DATA_DIR = Path(os.environ.get("YT_SUMMARY_HOME") or os.environ.get("YT_CLAUDE_HOME") or Path.home() / ".yt-summary")  # install.py moves ~/.yt-claude-summary here
@@ -447,6 +447,24 @@ def codex_catalog(env: dict, home: Path | None = None) -> list[dict]:
     return sorted(models, key=lambda m: next((r.get("priority", 99) for r in rows if isinstance(r, dict) and r.get("slug") == m["id"]), 99))
 
 
+CLAUDE_FAMILY_ID = re.compile(r"^claude-([a-z]+)-\d+(?:-\d{1,2})?(?:-\d{8})?$")
+
+
+def claude_catalog(env: dict, home: Path | None = None) -> dict[str, str]:
+    """The current full id of each Claude family, {"sonnet": "claude-sonnet-5-6"}, from Claude Code's most recently fetched model list."""
+    folder = Path(env.get("CLAUDE_CONFIG_DIR") or (home or Path.home()) / ".claude") / "cache" / "model-catalog"
+    lists = map(read_json_file, folder.glob("*-cc.json"))                   # one per account
+    data = max(lists, key=lambda d: d["fetchedAt"] if isinstance(d.get("fetchedAt"), (int, float)) else 0, default={})
+    for key in ("catalog", "config"):
+        data = data.get(key) if isinstance(data.get(key), dict) else {}
+    families: dict[str, str] = {}
+    for row in data.get("models") if isinstance(data.get("models"), list) else []:
+        match = CLAUDE_FAMILY_ID.match(str(row.get("id", ""))) if isinstance(row, dict) else None
+        if match and row.get("section") == "main" and not row.get("disabled"):   # "overflow" holds the older versions
+            families.setdefault(match.group(1), row["id"])
+    return families
+
+
 def agy_catalog_path() -> Path:
     return DATA_DIR / "agy_models.json"
 
@@ -522,7 +540,7 @@ def detect(config: dict, refresh_catalog: bool = False) -> dict:
     clis = provider_clis(paths)
     editors = all_editors(env, paths)
     claude_editors = [{"name": e["name"], "scheme": e["scheme"]} for e in editors if e["kind"] == "vscode" and e["claude"]]
-    return {"ok": True, "host_version": HOST_VERSION, "platform": sys.platform, "claude_path": paths["claude"], "herdr_path": herdr, "herdr_running": running, "rex_path": rex, "rex_running": bool(rex) and rex_server_running(rex, env), "clis": clis, "claude_app": claude_app_installed(env), "codex_app": codex_app_installed(env), "editors": editors, "ide_editors": claude_editors, "models": configured_models(env, clis), "catalog": {"codex": codex_catalog(env), "gemini": gemini_families(agy_models(paths.get("agy"), env, time.time(), refresh=refresh_catalog))}, "antigravity_app": antigravity_app_installed(env), "data_dir": str(DATA_DIR), "env": env}
+    return {"ok": True, "host_version": HOST_VERSION, "platform": sys.platform, "claude_path": paths["claude"], "herdr_path": herdr, "herdr_running": running, "rex_path": rex, "rex_running": bool(rex) and rex_server_running(rex, env), "clis": clis, "claude_app": claude_app_installed(env), "codex_app": codex_app_installed(env), "editors": editors, "ide_editors": claude_editors, "models": configured_models(env, clis), "catalog": {"claude": claude_catalog(env), "codex": codex_catalog(env), "gemini": gemini_families(agy_models(paths.get("agy"), env, time.time(), refresh=refresh_catalog))}, "antigravity_app": antigravity_app_installed(env), "data_dir": str(DATA_DIR), "env": env}
 
 
 def claude_cli(found: dict) -> dict:

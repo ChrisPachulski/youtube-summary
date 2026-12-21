@@ -171,12 +171,12 @@ const EFFORT_ORDER = Object.keys(EFFORT_NAMES);
 const FIVE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 // Claude's models by alias. Claude Code takes the alias and so always runs the newest of the family;
-// claude.ai and the Claude app take only a full id, refreshed from claude.ai's own menu when the
-// content script reads it (see claudeFullId).
+// claude.ai and the Claude app take only a full id. The ids here are a floor for a machine with no
+// other source: a newer one from Claude Code's own model list or claude.ai's menu wins (see claudeFullId).
 export const CLAUDE_MODELS = [
   { id: 'fable', name: 'Fable', fullId: 'claude-fable-5-2', efforts: FIVE_EFFORTS },
-  { id: 'opus', name: 'Opus', fullId: 'claude-opus-5-5', efforts: FIVE_EFFORTS },
-  { id: 'sonnet', name: 'Sonnet', fullId: 'claude-sonnet-5-5', efforts: FIVE_EFFORTS },
+  { id: 'opus', name: 'Opus', fullId: 'claude-opus-5-6', efforts: FIVE_EFFORTS },
+  { id: 'sonnet', name: 'Sonnet', fullId: 'claude-sonnet-5-6', efforts: FIVE_EFFORTS },
   { id: 'haiku', name: 'Haiku', fullId: 'claude-haiku-5-5', efforts: FIVE_EFFORTS },
 ];
 
@@ -211,10 +211,25 @@ export function cleanChoice(provider, found, stored = {}) {
   return { model, effort };
 }
 
+// "claude-sonnet-5-6" ranks above "claude-sonnet-5-5" and "claude-sonnet-5"; anything else ranks below all.
+function claudeRank(id) {
+  const m = String(id || '').match(/^claude-[a-z]+-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/);
+  return m ? Number(m[1]) * 1000 + Number(m[2] || 0) : -1;
+}
+
+// The newest full id of each family across several { family: id } lists, so no source can hold a family back.
+export function newestClaudeIds(...lists) {
+  const newest = {};
+  for (const [family, id] of lists.flatMap((list) => Object.entries(list || {}))) {
+    if (claudeRank(id) > claudeRank(newest[family])) newest[family] = id;
+  }
+  return newest;
+}
+
 export function claudeFullId(alias, seen = {}) {
   if (!alias) return null;
   if (alias.startsWith('claude-')) return alias;
-  return seen?.[alias] || CLAUDE_MODELS.find((m) => m.id === alias)?.fullId || null;
+  return newestClaudeIds(Object.fromEntries(CLAUDE_MODELS.map((m) => [m.id, m.fullId])), seen)[alias] || null;
 }
 
 // What a website's picker calls the chosen model and effort, for content/chat.js to find in its menus.
@@ -297,12 +312,14 @@ function defaultText(provider, route, found) {
 }
 
 // Which model and effort a summary will use on a route, as one line for the popup, naming
-// any part of the choice the route cannot take.
-export function modelNote(provider, route, found, choice = {}) {
+// any part of the choice the route cannot take. Where the extension itself sends a full Claude id
+// (Web and App), the line names that version, so an outdated one shows.
+export function modelNote(provider, route, found, choice = {}, claudeSeen = {}) {
   const fallback = defaultText(provider, route, found);
   if (!fallback.model && !choice.model && !choice.effort) return '';
   const reach = choiceReach(provider, route, found);
-  const picked = choice.model ? (modelChoices(provider, found).find((m) => m.id === choice.model)?.name || modelName(choice.model)) : null;
+  const sentId = provider === 'claude' && ['browser', 'app'].includes(route) ? claudeFullId(choice.model, claudeSeen) : null;
+  const picked = sentId ? modelName(sentId) : choice.model ? (modelChoices(provider, found).find((m) => m.id === choice.model)?.name || modelName(choice.model)) : null;
   const modelText = picked && reach.model === true ? picked : fallback.model;
   const effortText = choice.effort && reach.effort === true ? `${EFFORT_NAMES[choice.effort]} effort` : fallback.effort;
   const misses = [...new Set([choice.model && reach.model !== true ? reach.model : null, choice.effort && reach.effort !== true ? reach.effort : null].filter(Boolean))];

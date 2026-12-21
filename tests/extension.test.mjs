@@ -663,10 +663,10 @@ test('a stored choice this machine cannot use falls back to Web and the detail l
   assert.equal(bg.pickRoute({ browser: true, herdr: false }, 'herdr'), 'browser');
 });
 
-test('the manifest version is 1.12.4', async () => {
+test('the manifest version is 1.12.5', async () => {
   const { readFile } = await import('node:fs/promises');
   const manifest = JSON.parse(await readFile(new URL('../extension/manifest.json', import.meta.url), 'utf8'));
-  assert.equal(manifest.version, '1.12.4');
+  assert.equal(manifest.version, '1.12.5');
 });
 
 // ---- model choice: Claude (default), Gemini, Codex ----
@@ -926,7 +926,7 @@ test('the model and effort lists come from the helper, else from the websites', 
 test('each website gets the names its own menu uses, and claude.ai the full id', async () => {
   const r = await import('../extension/routes.js');
   assert.deepEqual(r.webChoice('claude', { model: 'opus', effort: 'xhigh' }, { opus: 'claude-opus-5-6' }), { model: 'opus', effort: 'xhigh', modelLabel: 'Opus', effortLabel: 'Extra', fullId: 'claude-opus-5-6' });
-  assert.equal(r.webChoice('claude', { model: 'sonnet' }).fullId, 'claude-sonnet-5-5');
+  assert.equal(r.webChoice('claude', { model: 'sonnet' }).fullId, 'claude-sonnet-5-6');
   assert.deepEqual(r.webChoice('codex', { model: 'gpt-6.1-terra', effort: 'xhigh' }), { model: 'gpt-6.1-terra', effort: 'xhigh', modelLabel: 'GPT-6.1 Terra', effortLabel: 'Extra high', fullId: null });
   assert.deepEqual(r.webChoice('gemini', { model: 'gemini-4-neon', effort: 'high' }), { model: 'gemini-4-neon', effort: null, modelLabel: 'Neon', effortLabel: null, fullId: null });
 });
@@ -936,8 +936,8 @@ test('the model line names the choice, and what a route cannot take', async () =
   const found = { ok: true, host_version: '1.7.0', clis: { claude: { name: 'Claude Code', exe: 'claude' }, codex: { name: 'Codex CLI', exe: 'codex' } }, models: { claude: { id: 'fable', effort: 'high', source: 'Claude Code settings' } }, editors: [{ id: 'vscode', name: 'VS Code', kind: 'vscode', claude: true, codex: true }], codex_trusted: false };
   assert.equal(r.modelNote('claude', 'terminal', found), 'Model: Fable (Claude Code settings) · High effort');
   assert.equal(r.modelNote('claude', 'herdr', found, { model: 'opus', effort: 'max' }), 'Model: Opus · Max effort');
-  assert.equal(r.modelNote('claude', 'browser', found, { model: 'haiku', effort: 'low' }), 'Model: Haiku · Low effort');
-  assert.equal(r.modelNote('claude', 'app', found, { model: 'opus', effort: 'max' }), 'Model: Opus (the Claude app takes effort only from its own menu)');
+  assert.equal(r.modelNote('claude', 'browser', found, { model: 'haiku', effort: 'low' }), 'Model: Haiku 5.5 · Low effort');
+  assert.equal(r.modelNote('claude', 'app', found, { model: 'opus', effort: 'max' }, { opus: 'claude-opus-7' }), 'Model: Opus 7 (the Claude app takes effort only from its own menu)');
   assert.equal(r.modelNote('gemini', 'browser', found, { model: 'gemini-4-neon', effort: 'high' }), 'Model: Gemini 4 Neon (gemini.google.com has no effort setting)');
   assert.equal(r.modelNote('codex', 'app', found, { model: 'gpt-6.1-terra' }), "Model: Codex CLI's default (Codex reads it once install.py has run again)");
   assert.equal(r.modelNote('codex', 'app', { ...found, codex_trusted: true }, { model: 'gpt-6.1-terra', effort: 'high' }), 'Model: GPT-6.1 Terra · High effort');
@@ -961,25 +961,78 @@ test('the stored model and effort reach the CLI, both apps and the website, and 
   const ide = seen.find((m) => m.type === 'open-ide');
   assert.equal('model' in ide || 'effort' in ide, false);
   await send({ type: 'summarize', tabId: 1, bullets: 5, provider: 'claude', route: 'app' });
-  assert.equal(seen.filter((m) => m.type === 'open-app').at(-1).model, 'claude-opus-5-5');
+  assert.equal(seen.filter((m) => m.type === 'open-app').at(-1).model, 'claude-opus-5-6');
   await send({ type: 'summarize', tabId: 1, bullets: 5, provider: 'codex', route: 'app' });
   const codexApp = seen.filter((m) => m.type === 'open-app').at(-1);
   assert.deepEqual([codexApp.provider, codexApp.model, codexApp.effort], ['codex', 'gpt-6.1-terra', 'high']);
   await send({ type: 'summarize', tabId: 1, bullets: 5, provider: 'claude', route: 'browser' });
   const tab = chrome._created.at(-1);
-  assert.match(tab.url, /^https:\/\/claude\.ai\/new\?model=claude-opus-5-5#yt-claude=/);
-  const claimed = await send({ type: 'claude-claim-job', token: tab.url.split('yt-claude=')[1] }, { tab: { id: tab.id, url: 'https://claude.ai/new?model=claude-opus-5-5' } });
-  assert.deepEqual(claimed.job.choice, { model: 'opus', effort: 'xhigh', modelLabel: 'Opus', effortLabel: 'Extra', fullId: 'claude-opus-5-5' });
+  assert.match(tab.url, /^https:\/\/claude\.ai\/new\?model=claude-opus-5-6#yt-claude=/);
+  const claimed = await send({ type: 'claude-claim-job', token: tab.url.split('yt-claude=')[1] }, { tab: { id: tab.id, url: 'https://claude.ai/new?model=claude-opus-5-6' } });
+  assert.deepEqual(claimed.job.choice, { model: 'opus', effort: 'xhigh', modelLabel: 'Opus', effortLabel: 'Extra', fullId: 'claude-opus-5-6' });
 });
 
 test('claude.ai teaches the Claude app link the newest full id of each family', async () => {
   const seen = [];
   chrome._native = (m) => { seen.push(m); return m.type === 'detect' ? CHOICE_HOST : { ok: true, route: 'app' }; };
-  await send({ type: 'claude-models', ids: { opus: 'claude-opus-5-6', bad: 'rm -rf' } }, { tab: { id: 9, url: 'https://claude.ai/new' } });
+  await send({ type: 'claude-models', ids: { opus: 'claude-opus-7-1', bad: 'rm -rf' } }, { tab: { id: 9, url: 'https://claude.ai/new' } });
   await send({ type: 'claude-models', ids: { opus: 'claude-opus-9-9' } }, { tab: { id: 9, url: 'https://evil.example/' } });
   await chrome.storage.local.set({ model_claude: 'opus' });
   await send({ type: 'summarize', tabId: 1, bullets: 5, provider: 'claude', route: 'app' });
-  assert.equal(seen.find((m) => m.type === 'open-app').model, 'claude-opus-5-6');
+  assert.equal(seen.find((m) => m.type === 'open-app').model, 'claude-opus-7-1');
+});
+
+test('the newest id of a family wins, whichever source names it', async () => {
+  const r = await import('../extension/routes.js');
+  assert.equal(r.claudeFullId('sonnet', { sonnet: 'claude-sonnet-5-5' }), 'claude-sonnet-5-6');   // an outdated menu reading cannot hold it back
+  assert.equal(r.claudeFullId('sonnet', { sonnet: 'claude-sonnet-6' }), 'claude-sonnet-6');
+  assert.deepEqual(r.newestClaudeIds({ sonnet: 'claude-sonnet-9-9', haiku: 'claude-haiku-4-5-20251001' }, null, { sonnet: 'claude-sonnet-9-10', haiku: 'claude-haiku-5', opus: 'junk' }), { sonnet: 'claude-sonnet-9-10', haiku: 'claude-haiku-5' });
+});
+
+test("Claude Code's model list reaches the website link and the popup line over an older stored id", async () => {
+  chrome._native = () => ({ ...CHOICE_HOST, catalog: { claude: { sonnet: 'claude-sonnet-7-2' } } });
+  await chrome.storage.local.set({ route: 'browser', model_claude: 'sonnet', claudeSeen: { sonnet: 'claude-sonnet-5-5' } });
+  await openPopup();
+  assert.equal(document.getElementById('model').textContent, 'Model: Sonnet 7.2');
+  await send({ type: 'summarize', tabId: 1, bullets: 5, provider: 'claude', route: 'browser' });
+  assert.match(chrome._created.at(-1).url, /\?model=claude-sonnet-7-2#/);
+});
+
+// Runs the real content/chat.js on a stand-in for claude.ai's model menu; returns the row it pressed and the ids it reported.
+async function pickOnClaudeAi(shown, menu) {
+  const { readFile } = await import('node:fs/promises');
+  const vm = await import('node:vm');
+  const code = await readFile(new URL('../extension/content/chat.js', import.meta.url), 'utf8');
+  const out = { pressed: null, ids: null };
+  let open = false;
+  const node = (text, click) => ({ textContent: text, getAttribute: (n) => (n === 'role' ? 'menuitemradio' : null), closest: () => null, dispatchEvent() {}, focus() {}, click });
+  const button = node(shown, () => { open = true; });
+  button.getAttribute = () => null;
+  const rows = menu.map((name) => node(`${name} Some description`, () => { out.pressed = name; button.textContent = name; open = false; }));
+  class Event { constructor(type, init) { Object.assign(this, { type }, init); } }
+  await new Promise((resolve) => {
+    const document = {
+      readyState: 'complete', execCommand() {},
+      querySelector: (s) => (s.includes('model-selector-dropdown') ? button : s === '[role="menu"]' ? (open ? {} : null) : s.includes('ProseMirror') ? { focus() {}, innerText: 'an old draft' } : null),
+      querySelectorAll: (s) => (open && s.includes('menuitemradio') ? rows : []),
+      dispatchEvent: (e) => { if (e.key === 'Escape') open = false; },
+    };
+    const sendMessage = async (m) => {
+      if (m.type === 'claude-claim-job') return { job: { token: 't', instruction: 'Summarize this', attachment: '', choice: { modelLabel: 'Sonnet' } } };
+      if (m.type === 'claude-models') out.ids = { ...m.ids };
+      if (m.type === 'claude-job-result') resolve();                    // the box "keeps an old draft", so the run ends here
+      return null;
+    };
+    vm.runInNewContext(code, { document, location: { hash: '#yt-claude=t', hostname: 'claude.ai', pathname: '/new' }, chrome: { runtime: { sendMessage } }, setTimeout: (f) => setTimeout(f, 0), setInterval() {}, window: { getSelection: () => ({ selectAllChildren() {} }) }, HTMLTextAreaElement: class {}, PointerEvent: Event, MouseEvent: Event, KeyboardEvent: Event });
+  });
+  return out;
+}
+
+test('on claude.ai an outdated version from the link is swapped for the newest in the menu', async () => {
+  const swapped = await pickOnClaudeAi('Sonnet 5.5', ['Opus 5.6', 'Sonnet 5.6', 'Sonnet 5.5']);
+  assert.deepEqual(swapped, { pressed: 'Sonnet 5.6', ids: { opus: 'claude-opus-5-6', sonnet: 'claude-sonnet-5-6' } });
+  assert.equal((await pickOnClaudeAi('Sonnet 5.6', ['Opus 5.6', 'Sonnet 5.6', 'Sonnet 5.5'])).pressed, null);   // already the newest
+  assert.equal((await pickOnClaudeAi('Opus 5.6', ['Opus 5.6', 'Sonnet 5.6'])).pressed, 'Sonnet 5.6');
 });
 
 test('the popup offers Version and Effort for the chosen model and stores them per provider', async () => {

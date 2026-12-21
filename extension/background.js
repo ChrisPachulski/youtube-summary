@@ -22,7 +22,7 @@
 //              Every other route falls back to it.
 
 import { appHandoff, buildBrowserParts, buildDocument, CUSTOM, DEFAULT_BULLETS, isLength } from './prompt.js';
-import { APP_NAMES, availableRoutes, choiceKeys, claudeFullId, cleanChoice, DEFAULT_PROVIDER, editorIdOf, isEditorRoute, isProvider, pickRoute, PROVIDERS, routeKey, routeLabels, routeName, WEB, webChoice } from './routes.js';
+import { APP_NAMES, availableRoutes, choiceKeys, claudeFullId, cleanChoice, DEFAULT_PROVIDER, editorIdOf, isEditorRoute, isProvider, newestClaudeIds, pickRoute, PROVIDERS, routeKey, routeLabels, routeName, WEB, webChoice } from './routes.js';
 
 export { availableRoutes, pickRoute, ROUTES } from './routes.js';
 
@@ -88,7 +88,7 @@ async function storedChoices(requested) {
 async function detectRoute(requestedProvider, refresh = false) {
   const { provider, preferences, picked, claudeSeen, forceRoute } = await storedChoices(requestedProvider);
   const preference = preferences[provider];
-  const finish = (r) => ({ ...r, provider, preferences, preference, claudeSeen, choices: Object.fromEntries(PROVIDERS.map((p) => [p, cleanChoice(p, r.detect, picked[p])])), labels: routeLabels(provider, r.detect), available: availableRoutes(r.detect, provider), chosen: pickRoute(availableRoutes(r.detect, provider), preference) });
+  const finish = (r) => ({ ...r, provider, preferences, preference, claudeSeen: newestClaudeIds(claudeSeen, r.detect?.catalog?.claude), choices: Object.fromEntries(PROVIDERS.map((p) => [p, cleanChoice(p, r.detect, picked[p])])), labels: routeLabels(provider, r.detect), available: availableRoutes(r.detect, provider), chosen: pickRoute(availableRoutes(r.detect, provider), preference) });
   // Developer override, see README.
   if (forceRoute === 'browser') return finish({ route: 'browser', detect: null, host: false, error: 'forced to the website by forceRoute' });
   try {
