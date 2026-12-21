@@ -158,23 +158,33 @@
     'claude.ai': {
       button: () => document.querySelector('[data-testid="model-selector-dropdown"]'),
       label: (b) => b.getAttribute('aria-label') || textOf(b),
-      // Full ids for the Claude app link: "Opus 5.5" is claude-opus-5-5.
+      // "Sonnet 5.6" ranks above "Sonnet 5.5"; text that names no version of the family ranks below all.
+      rank(text, family) {
+        const m = text.match(new RegExp(`\\b${family} (\\d+)(?:\\.(\\d+))?`));
+        return m ? Number(m[1]) * 1000 + Number(m[2] || 0) : -1;
+      },
+      newest(rows, family) {
+        return rows.filter((i) => textOf(i).startsWith(family)).sort((a, b) => this.rank(textOf(b), family) - this.rank(textOf(a), family))[0];
+      },
+      // Full ids for the links: "Opus 5.6" is claude-opus-5-6. A menu can list older versions too; the newest counts.
       learn(rows) {
         const ids = {};
-        for (const row of rows) {
-          const m = textOf(row).match(/^([A-Z][a-z]+) (\d+)(?:\.(\d+))?/);
-          if (m) ids[m[1].toLowerCase()] = `claude-${m[1].toLowerCase()}-${m[2]}${m[3] ? `-${m[3]}` : ''}`;
+        for (const family of new Set(rows.map((row) => (textOf(row).match(/^([A-Z][a-z]+) \d/) || [])[1]).filter(Boolean))) {
+          const [, major, minor] = textOf(this.newest(rows, family)).match(/^[A-Z][a-z]+ (\d+)(?:\.(\d+))?/);
+          ids[family.toLowerCase()] = `claude-${family.toLowerCase()}-${major}${minor ? `-${minor}` : ''}`;
         }
         if (Object.keys(ids).length) chrome.runtime.sendMessage({ type: 'claude-models', ids }).catch(() => {});
       },
       async model(choice) {
-        const button = this.button();
-        if (this.label(button).includes(choice.modelLabel)) return true;   // ?model= in the URL already chose it
-        await openMenu(button);
+        // ?model= in the URL usually chose the family already, but maybe an older version of it:
+        // the menu is read every time, or a new release would never be noticed.
+        const label = this.label(this.button());
+        const already = label.includes(choice.modelLabel);
+        await openMenu(this.button());
         const rows = menuItems().filter((i) => i.getAttribute('role') === 'menuitemradio');
         this.learn(rows);
-        const row = rows.find((i) => textOf(i).startsWith(choice.modelLabel));
-        if (!row) return false;
+        const row = this.newest(rows, choice.modelLabel);
+        if (!row || (already && this.rank(label, choice.modelLabel) >= this.rank(textOf(row), choice.modelLabel))) return already;
         press(row);
         await sleep(400);
         return this.label(this.button()).includes(choice.modelLabel);

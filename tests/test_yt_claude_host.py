@@ -1275,6 +1275,22 @@ def test_codex_catalog_lists_the_pickers_models_with_their_efforts(host, tmp_pat
     ]
 
 
+def test_claude_catalog_takes_the_current_models_of_the_newest_list(host, tmp_path):
+    folder = tmp_path / ".claude" / "cache" / "model-catalog"
+    assert host.claude_catalog({}, tmp_path) == {}
+    folder.mkdir(parents=True)
+
+    def save(name, fetched, *rows):
+        models = [{"id": i, "section": s} for i, s in rows]
+        (folder / name).write_text(json.dumps({"fetchedAt": fetched, "catalog": {"config": {"models": models}}}))
+    save("a-cc.json", 2, ("claude-sonnet-5-5", "overflow"), ("claude-sonnet-5-6", "main"), ("claude-opus-5-6", "main"), ("--flag", "main"))
+    save("b-cc.json", 1, ("claude-sonnet-5-5", "main"))                       # another account's older list
+    save("a-cc.badges.json", 3, ("claude-sonnet-1", "main"))
+    (folder / "c-cc.json").write_text('{"fetchedAt": "x", "catalog": []}')
+    assert host.claude_catalog({}, tmp_path) == {"sonnet": "claude-sonnet-5-6", "opus": "claude-opus-5-6"}
+    assert host.claude_catalog({"CLAUDE_CONFIG_DIR": str(tmp_path / "other")}, tmp_path) == {}
+
+
 def test_agy_models_are_cached_for_a_day_and_grouped_into_families(host, tmp_path, monkeypatch):
     calls = []
     listing = "Fetching available models...\ngemini-4-neon-high\tGemini 4 Neon (High)\ngemini-4-neon-low\tGemini 4 Neon (Low)\ngemini-4-carbon-medium\tGemini 4 Carbon (Medium)\nclaude-opus-5-5-high\tClaude Opus 5.5 (High)\ngemini-pro-orchestrator\tOrchestrator (Carbon)\n"
