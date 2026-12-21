@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>YouTube to Claude settings</title>
+  <link rel="stylesheet" href="popup.css">
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <header>
+    <img src="icons/icon48.png" alt="" width="28" height="28">
+    <h1>YouTube to Claude settings</h1>
+  </header>
+
+  <h2>What Default means</h2>
+  <p>Used whenever Version or Effort says Default in the popup, and by the keyboard shortcut. A box left at “Not set” lets the site, app or tool you open use its own setting.</p>
+
+  <div class="grid">
+    <span></span><span class="label" id="col-model">Version</span><span class="label" id="col-effort">Effort</span>
+    <span id="row-claude">Claude</span>
+    <select id="default-model-claude" class="select" aria-labelledby="row-claude col-model"></select>
+    <select id="default-effort-claude" class="select" aria-labelledby="row-claude col-effort"></select>
+    <span id="row-gemini">Gemini</span>
+    <select id="default-model-gemini" class="select" aria-labelledby="row-gemini col-model"></select>
+    <select id="default-effort-gemini" class="select" aria-labelledby="row-gemini col-effort"></select>
+    <span id="row-codex">Codex</span>
+    <select id="default-model-codex" class="select" aria-labelledby="row-codex col-model"></select>
+    <select id="default-effort-codex" class="select" aria-labelledby="row-codex col-effort"></select>
+  </div>
+
+  <p id="saved" class="saved" role="status" aria-live="polite"></p>
+  <p class="note">Editors and some apps only take a version or effort from their own menus. The popup says so when that applies.</p>
+
+  <script src="options.js" type="module"></script>
+</body>
+</html>

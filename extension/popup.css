@@ -4,10 +4,14 @@
   --muted: #6b7280;
   --border: #d0d7de;
   --accent: #c2410c;
+  --fill: #c2410c;           /* behind white text, in both themes: 5.2:1 */
   --accent-fg: #ffffff;
   --seg-bg: #f3f4f6;
   --ok: #15803d;
   --err: #b91c1c;
+  --tip-bg: #1f2328;
+  --tip-fg: #f4f4f5;
+  --tip-link: #fdba74;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -20,6 +24,9 @@
     --seg-bg: #2a2a2e;
     --ok: #4ade80;
     --err: #f87171;
+    --tip-bg: #f4f4f5;
+    --tip-fg: #1f2328;
+    --tip-link: #b23a08;
   }
 }
 
@@ -58,7 +65,7 @@ h1 { font-size: 14px; font-weight: 600; margin: 0; }
   font: inherit;
   cursor: pointer;
 }
-.segmented button[aria-checked="true"] { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
+.segmented button[aria-checked="true"] { background: var(--fill); color: var(--accent-fg); font-weight: 600; }
 .segmented button:disabled { opacity: 0.4; cursor: default; }
 .segmented button { min-width: 0; padding: 4px 8px; }
 .segmented button[data-bullets] { min-width: 44px; }
@@ -77,6 +84,31 @@ h1 { font-size: 14px; font-weight: 600; margin: 0; }
 }
 .select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .select option:disabled { color: var(--muted); }
+
+/* The text hangs from the whole row, inside the popup's width: a browser popup clips anything past its edge. */
+.helped { position: relative; }
+.help { display: flex; align-items: center; gap: 3px; margin-right: -6px; }   /* keeps the Version box in line with the others */
+.info { display: inline-flex; padding: 3px; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: help; }
+.info:hover, .info[aria-expanded="true"] { color: var(--fg); }
+.info:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+.tip {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 5px);
+  left: 0;
+  right: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--tip-bg);
+  color: var(--tip-fg);
+  font-size: 12px;
+  line-height: 1.45;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+.tip[hidden] { display: none; }
+.tip p { margin: 2px 0 6px; overflow-wrap: anywhere; }
+.tip .link { color: var(--tip-link); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.tip .link:focus-visible { outline: 2px solid var(--tip-link); outline-offset: 2px; border-radius: 2px; }
 
 .route-detail { margin: -4px 0 10px; color: var(--muted); font-size: 12px; text-align: right; overflow-wrap: anywhere; }
 
@@ -100,7 +132,7 @@ h1 { font-size: 14px; font-weight: 600; margin: 0; }
   padding: 8px 12px;
   border: 0;
   border-radius: 8px;
-  background: var(--accent);
+  background: var(--fill);
   color: var(--accent-fg);
   font: inherit;
   font-weight: 600;
