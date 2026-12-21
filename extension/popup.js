@@ -1,8 +1,9 @@
 import { CUSTOM, CUSTOM_PROMPT_MAX, DEFAULT_BULLETS, defaultCustomPrompt, isLength } from './prompt.js';
-import { availableRoutes, choiceKeys, cleanChoice, readsToolSettings, DEFAULT_PROVIDER, EFFORT_NAMES, editorUnavailable, effortChoices, isProvider, modelChoices, modelName, modelNote, OPTION_NAMES, pickRoute, routeKey, routeLabels, routeOrder, UNAVAILABLE } from './routes.js';
+import { availableRoutes, choiceKeys, choiceReach, cleanChoice, defaultReason, readsToolSettings, DEFAULT_PROVIDER, EFFORT_NAMES, editorUnavailable, effortChoices, isProvider, modelChoices, modelName, modelNote, OPTION_NAMES, pickRoute, routeKey, routeLabels, routeOrder, UNAVAILABLE, versionName, withDefaults } from './routes.js';
 
 const YT_VIDEO_URL = /^https:\/\/(www|m)\.youtube\.com\/(watch\?|shorts\/|live\/)/;
 const SAVE_DELAY_MS = 300;
+const HELP_LEAVE_MS = 200;                                   // time to move from the i to its text
 
 const els = {
   title: document.getElementById('video-title'),
@@ -20,6 +21,11 @@ const els = {
   providerSelect: document.getElementById('provider-select'),
   versionSelect: document.getElementById('version-select'),
   effortSelect: document.getElementById('effort-select'),
+  help: document.getElementById('default-help'),
+  helpButton: document.getElementById('default-info'),
+  helpTip: document.getElementById('default-tip'),
+  helpWhy: document.getElementById('default-why'),
+  openSettings: document.getElementById('open-settings'),
 };
 
 let currentTab = null;
@@ -59,12 +65,14 @@ function showRoute(value) {
   } else {
     els.route.textContent = routeLabels(provider, detection?.detect)[value] || '';
   }
-  els.model.textContent = modelNote(provider, value, detection?.detect, choice(), detection?.claudeSeen);
+  els.model.textContent = modelNote(provider, value, detection?.detect, withDefaults(provider, detection?.detect, choice(), defaults()), detection?.claudeSeen);
+  els.helpWhy.textContent = defaultReason(provider, value, detection?.detect, defaults(), detection?.claudeSeen);
 }
 
 // ---- Version and Effort: the model and effort this provider runs, Default leaving it to the tool ----
 
-const choice = () => cleanChoice(provider, detection?.detect, detection?.choices?.[provider]);
+const defaults = () => detection?.defaults?.[provider] || {};         // what the Settings page made Default stand for
+const choice = () => cleanChoice(provider, detection?.detect, detection?.choices?.[provider], defaults());
 
 function option(value, text) {
   const o = document.createElement('option');
@@ -75,8 +83,13 @@ function option(value, text) {
   return o;
 }
 
-// "Default (Fable)" names what Default runs when the helper knows it and the route runs the tool's settings.
+// "Default (Fable)" names what Default runs: what Settings says, else the tool's own setting when the
+// helper knows it and the route runs it.
 function defaultLabel(kind) {
+  const own = defaults()[kind];
+  if (own && choiceReach(provider, route, detection?.detect)[kind] === true) {
+    return `Default (${kind === 'model' ? versionName(provider, route, detection?.detect, own, detection?.claudeSeen) : EFFORT_NAMES[own]})`;
+  }
   if (!readsToolSettings(provider, route, detection?.detect)) return 'Default';
   const set = detection?.detect?.models?.[provider];
   const value = kind === 'model' ? (set?.id && modelName(set.id)) : (set?.effort && (EFFORT_NAMES[set.effort] || set.effort));
@@ -88,12 +101,12 @@ function showChoices() {
   const { model, effort } = choice();
   els.versionSelect.replaceChildren(option('', defaultLabel('model')), ...modelChoices(provider, found).map((m) => option(m.id, m.name)));
   els.versionSelect.value = model || '';
-  els.effortSelect.replaceChildren(option('', defaultLabel('effort')), ...effortChoices(provider, found, model).map((e) => option(e, EFFORT_NAMES[e])));
+  els.effortSelect.replaceChildren(option('', defaultLabel('effort')), ...effortChoices(provider, found, model || defaults().model).map((e) => option(e, EFFORT_NAMES[e])));
   els.effortSelect.value = effort || '';
 }
 
 async function saveChoice(next) {
-  const merged = cleanChoice(provider, detection?.detect, { ...choice(), ...next });
+  const merged = cleanChoice(provider, detection?.detect, { ...choice(), ...next }, defaults());
   if (detection) detection.choices = { ...detection.choices, [provider]: merged };
   const keys = choiceKeys(provider);
   await chrome.storage.local.set({ [keys.model]: merged.model || '', [keys.effort]: merged.effort || '' });
@@ -117,6 +130,31 @@ function showRoutes() {
   showChoices();
   showRoute(route);
 }
+
+// ---- the i beside Version: why Default is the default ----
+
+let helpTimer = null;
+
+function showHelp(open) {
+  clearTimeout(helpTimer);
+  els.helpTip.hidden = !open;
+  els.helpButton.setAttribute('aria-expanded', String(open));
+}
+
+// Hover or keyboard focus opens it; it stays while the pointer or focus is on the text, so its link can be used.
+els.help.addEventListener('mouseenter', () => showHelp(true));
+els.help.addEventListener('mouseleave', () => {
+  clearTimeout(helpTimer);
+  helpTimer = setTimeout(() => { if (!els.help.contains(document.activeElement)) showHelp(false); }, HELP_LEAVE_MS);
+});
+els.help.addEventListener('focusin', () => showHelp(true));
+els.help.addEventListener('focusout', (e) => { if (!els.help.contains(e.relatedTarget)) showHelp(false); });
+els.help.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || els.helpTip.hidden) return;
+  e.preventDefault();                                        // closes the text, not the popup
+  showHelp(false);
+});
+els.openSettings.addEventListener('click', () => chrome.runtime.openOptionsPage());
 
 function setStatus(state, text) {
   els.status.className = `status ${state || ''}`;

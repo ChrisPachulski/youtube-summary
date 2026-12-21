@@ -38,8 +38,8 @@ python3 install.py        # Windows: py install.py
 2. **Load the extension.** Open `chrome://extensions` (`brave://extensions` in Brave), turn on **Developer mode**, click **Load unpacked**, pick the `extension` folder, then restart the browser once.
 3. **Summarize.** Open a YouTube video, click the extension icon, pick **5**, **10** or **Custom**, pick the model and where it opens, click **Summarize**.
 
-<p align="center"><img src=".github/assets/popup.png" width="320" alt="The extension popup: 10 bullets selected, Model set to Claude (Anthropic), Version Sonnet, Effort High, Opens in set to Code (terminal), the line Model: Sonnet · High effort, a Summarize button and the Alt+Shift+Y shortcut"></p>
-<!-- popup.png: a real render of extension/popup.html, popup.css and popup.js in Brave at 2x, with the chrome.* APIs stubbed (helper found; Herdr not running; Sonnet and High picked; sample tab title). Choices this machine cannot use show as "unavailable" inside the open dropdown, which a headless render cannot draw. The header icon was later redrawn in place from extension/icons/icon32.png at the same 40 px. -->
+<p align="center"><img src=".github/assets/popup.png" width="320" alt="The extension popup: 10 bullets selected, Model set to Claude (Anthropic), Version Sonnet with an i button beside it, Effort High, Opens in set to Code (terminal), the line Model: Sonnet · High effort, a Summarize button and the Alt+Shift+Y shortcut"></p>
+<!-- popup.png: a real render of extension/popup.html, popup.css and popup.js in headless Chromium at 2x, with the chrome.* APIs stubbed (helper found; Sonnet and High picked; sample tab title). Choices this machine cannot use show as "unavailable" inside the open dropdown, which a headless render cannot draw. -->
 
 What comes back, in the shape the default instructions ask for:
 
@@ -59,7 +59,7 @@ The full install (macOS loader script, Linux flag file, the Claude Code trust pr
 
 The **Model** dropdown picks who writes the summary: Claude (Anthropic), Gemini (Google) or Codex (OpenAI). Claude is the default; the choice is remembered, and so is each model's own "Opens in" choice.
 
-**Version** and **Effort** pick the exact model and how hard it thinks; **Default** leaves both to the tool. Each model remembers its own pair. The line under **Opens in** says what that choice will run, and names any part a route cannot take:
+**Version** and **Effort** pick the exact model and how hard it thinks; **Default** leaves both to the tool, unless you say otherwise in the extension's settings; the **i** beside Version explains what it runs and why, and links there (or right-click the toolbar icon and pick **Options**). Each model remembers its own pair. The line under **Opens in** says what that choice will run, and names any part a route cannot take:
 
 | Route | Model | Effort |
 |---|---|---|

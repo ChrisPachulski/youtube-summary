@@ -93,7 +93,7 @@ const LONG_TRANSCRIPT = '[00:00] word '.repeat(5022);
 
 beforeEach(() => {
   chrome._transcript = undefined;
-  ['route', 'route_gemini', 'route_codex', 'provider', 'claudeSeen', ...['claude', 'gemini', 'codex'].flatMap((p) => [`model_${p}`, `effort_${p}`])].forEach((k) => chrome._local.delete(k));
+  ['route', 'route_gemini', 'route_codex', 'provider', 'claudeSeen', ...['claude', 'gemini', 'codex'].flatMap((p) => [`model_${p}`, `effort_${p}`, `default_model_${p}`, `default_effort_${p}`])].forEach((k) => chrome._local.delete(k));
   chrome.runtime._copied.length = 0;
   chrome.runtime._copyOk = true;
   chrome._session.clear();
@@ -663,10 +663,10 @@ test('a stored choice this machine cannot use falls back to Web and the detail l
   assert.equal(bg.pickRoute({ browser: true, herdr: false }, 'herdr'), 'browser');
 });
 
-test('the manifest version is 1.12.5', async () => {
+test('the manifest version is 1.13.0', async () => {
   const { readFile } = await import('node:fs/promises');
   const manifest = JSON.parse(await readFile(new URL('../extension/manifest.json', import.meta.url), 'utf8'));
-  assert.equal(manifest.version, '1.12.5');
+  assert.equal(manifest.version, '1.13.0');
 });
 
 // ---- model choice: Claude (default), Gemini, Codex ----
@@ -996,6 +996,56 @@ test("Claude Code's model list reaches the website link and the popup line over 
   assert.equal(document.getElementById('model').textContent, 'Model: Sonnet 7.2');
   await send({ type: 'summarize', tabId: 1, bullets: 5, provider: 'claude', route: 'browser' });
   assert.match(chrome._created.at(-1).url, /\?model=claude-sonnet-7-2#/);
+});
+
+test('the i explains Default for the route in use', async () => {
+  const r = await import('../extension/routes.js');
+  const found = { ...CHOICE_HOST, host_version: '1.10.0', models: { claude: { id: 'opus', effort: 'high', source: 'Claude Code settings' } } };
+  const mine = { model: 'sonnet', effort: 'low' };
+  assert.equal(r.defaultReason('claude', 'browser', found), 'The extension names no version, so claude.ai uses the one picked in its own menu. Summaries then match your other chats there.');
+  assert.equal(r.defaultReason('claude', 'terminal', found), 'Default is Opus at High effort (Claude Code settings), so summaries run like your other sessions.');
+  assert.equal(r.defaultReason('codex', 'terminal', found), 'The extension names no version, so Codex CLI uses its own default.');
+  assert.equal(r.defaultReason('claude', 'app', found), 'The extension names no version, so the Claude app uses the one picked in its own menu.');
+  assert.equal(r.defaultReason('claude', 'browser', found, mine, { sonnet: 'claude-sonnet-7' }), 'You set Default to Sonnet 7 at Low effort in Settings.');
+  assert.equal(r.defaultReason('claude', 'app', found, mine), 'You set Default to Sonnet 5.6 in Settings. The effort is not set there, so the site or tool decides it.');
+  assert.match(r.defaultReason('claude', 'ide:vscode', found, mine), /^Default is Opus at High effort .* does not apply here: VS Code uses its own model menu\.$/);
+});
+
+test('a default from Settings runs wherever the popup says Default, and a pick in the popup beats it', async () => {
+  const seen = [];
+  chrome._native = (m) => { seen.push(m); return m.type === 'detect' ? CHOICE_HOST : { ok: true, route: 'terminal', terminal: 'Terminal' }; };
+  const ran = async () => { await chrome._listeners.command('summarize-video'); const { model, effort } = seen.filter((m) => m.type === 'summarize').at(-1); return { model, effort }; };
+  await chrome.storage.local.set({ route: 'terminal', default_model_claude: 'sonnet', default_effort_claude: 'low' });
+  assert.deepEqual(await ran(), { model: 'sonnet', effort: 'low' });
+  await openPopup();
+  assert.equal(document.getElementById('version-select').options[0].textContent, 'Default (Sonnet)');
+  assert.equal(document.getElementById('effort-select').options[0].textContent, 'Default (Low)');
+  assert.equal(document.getElementById('model').textContent, 'Model: Sonnet · Low effort');
+  assert.equal(document.getElementById('default-why').textContent, 'You set Default to Sonnet at Low effort in Settings.');
+  await chrome.storage.local.set({ model_claude: 'opus' });
+  assert.deepEqual(await ran(), { model: 'opus', effort: 'low' });
+});
+
+test('the Settings page shows the stored defaults and saves a change at once', async () => {
+  const made = {};
+  const make = () => ({ value: '', textContent: '', className: '', options: [], listeners: {}, addEventListener(t, f) { this.listeners[t] = f; }, replaceChildren(...n) { this.options = n; } });
+  globalThis.document = { getElementById: (id) => (made[id] ||= make()), createElement: make };
+  const savedSend = chrome.runtime.sendMessage;
+  chrome._native = () => CHOICE_HOST;
+  chrome.runtime.sendMessage = (m) => send(m);
+  await chrome.storage.local.set({ default_model_claude: 'opus' });
+  await import('../extension/options.js');
+  chrome.runtime.sendMessage = savedSend;
+  assert.deepEqual(made['default-model-claude'].options.map((o) => o.textContent), ['Not set', 'Fable', 'Opus', 'Sonnet', 'Haiku']);
+  assert.equal(made['default-model-claude'].value, 'opus');
+  assert.equal(made['default-effort-claude'].disabled, false);
+  made['default-effort-claude'].value = 'max';
+  await made['default-effort-claude'].listeners.change();
+  assert.deepEqual([chrome._local.get('default_model_claude'), chrome._local.get('default_effort_claude')], ['opus', 'max']);
+  assert.equal(made.saved.textContent, 'Claude default saved.');
+  made['default-model-claude'].value = '';
+  await made['default-model-claude'].listeners.change();
+  assert.equal(chrome._local.get('default_model_claude'), '');
 });
 
 // Runs the real content/chat.js on a stand-in for claude.ai's model menu; returns the row it pressed and the ids it reported.

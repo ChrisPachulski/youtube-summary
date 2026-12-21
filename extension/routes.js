@@ -188,6 +188,8 @@ const WEB_MODELS = {
 };
 
 export const choiceKeys = (provider) => ({ model: `model_${provider}`, effort: `effort_${provider}` });
+// What the Settings page makes Default stand for; empty leaves it to the site or tool.
+export const defaultKeys = (provider) => ({ model: `default_model_${provider}`, effort: `default_effort_${provider}` });
 
 export function modelChoices(provider, found) {
   if (provider === 'claude') return CLAUDE_MODELS;
@@ -204,11 +206,17 @@ export function effortChoices(provider, found, modelId) {
   return efforts.length ? efforts : FIVE_EFFORTS;
 }
 
-// A stored choice that the current lists no longer offer counts as Default.
-export function cleanChoice(provider, found, stored = {}) {
+// A stored choice that the current lists no longer offer counts as Default. defaults: what Default stands
+// for, since the efforts on offer are those of the model that will run.
+export function cleanChoice(provider, found, stored = {}, defaults = {}) {
   const model = modelChoices(provider, found).some((m) => m.id === stored.model) ? stored.model : null;
-  const effort = effortChoices(provider, found, model).includes(stored.effort) ? stored.effort : null;
+  const effort = effortChoices(provider, found, model || defaults.model).includes(stored.effort) ? stored.effort : null;
   return { model, effort };
+}
+
+// The model and effort a summary runs: the popup's pick, else what Settings made Default stand for, else null.
+export function withDefaults(provider, found, choice = {}, defaults = {}) {
+  return cleanChoice(provider, found, { model: choice.model || defaults.model, effort: choice.effort || defaults.effort });
 }
 
 // "claude-sonnet-5-6" ranks above "claude-sonnet-5-5" and "claude-sonnet-5"; anything else ranks below all.
@@ -311,15 +319,38 @@ function defaultText(provider, route, found) {
   return { model: `${modelName(model.id)} (${model.source})`, effort };
 }
 
+// A picked model's name. Where the extension itself sends a full Claude id (Web and App) that is the
+// version, so an outdated one shows.
+export function versionName(provider, route, found, model, claudeSeen = {}) {
+  const sentId = provider === 'claude' && ['browser', 'app'].includes(route) ? claudeFullId(model, claudeSeen) : null;
+  return sentId ? modelName(sentId) : modelChoices(provider, found).find((m) => m.id === model)?.name || modelName(model);
+}
+
+// Why Default runs what it runs on a route, for the popup's help.
+export function defaultReason(provider, route, found, defaults = {}, claudeSeen = {}) {
+  const reach = choiceReach(provider, route, found);
+  const say = (model, effort) => [model, effort && `${EFFORT_NAMES[effort] || effort} effort`].filter(Boolean).join(' at ');
+  const model = reach.model === true && defaults.model ? versionName(provider, route, found, defaults.model, claudeSeen) : null;
+  const effort = reach.effort === true ? defaults.effort : null;
+  if (model || effort) return `You set Default to ${say(model, effort)} in Settings.${model && effort ? '' : ` The ${model ? 'effort' : 'version'} is not set there, so the site or tool decides it.`}`;
+  const unused = defaults.model || defaults.effort ? ` The default you set in Settings does not apply here: ${defaults.model ? reach.model : reach.effort}.` : '';
+  if (route === 'browser') return `The extension names no version, so ${WEB[provider].site} uses the one picked in its own menu. Summaries then match your other chats there.${unused}`;
+  if (readsToolSettings(provider, route, found)) {
+    const set = found?.models?.[provider];
+    const runs = say(set?.id && modelName(set.id), set?.effort);
+    return runs ? `Default is ${runs} (${set.source}), so summaries run like your other sessions.${unused}` : `The extension names no version, so ${cliName(found, provider)} uses its own default.${unused}`;
+  }
+  const editor = editorsOf(found).find((e) => editorRoute(e) === route);
+  return `The extension names no version, so ${editor?.name || `the ${APP_NAMES[provider]}`} uses the one picked in its own menu.${unused}`;
+}
+
 // Which model and effort a summary will use on a route, as one line for the popup, naming
-// any part of the choice the route cannot take. Where the extension itself sends a full Claude id
-// (Web and App), the line names that version, so an outdated one shows.
+// any part of the choice the route cannot take.
 export function modelNote(provider, route, found, choice = {}, claudeSeen = {}) {
   const fallback = defaultText(provider, route, found);
   if (!fallback.model && !choice.model && !choice.effort) return '';
   const reach = choiceReach(provider, route, found);
-  const sentId = provider === 'claude' && ['browser', 'app'].includes(route) ? claudeFullId(choice.model, claudeSeen) : null;
-  const picked = sentId ? modelName(sentId) : choice.model ? (modelChoices(provider, found).find((m) => m.id === choice.model)?.name || modelName(choice.model)) : null;
+  const picked = choice.model ? versionName(provider, route, found, choice.model, claudeSeen) : null;
   const modelText = picked && reach.model === true ? picked : fallback.model;
   const effortText = choice.effort && reach.effort === true ? `${EFFORT_NAMES[choice.effort]} effort` : fallback.effort;
   const misses = [...new Set([choice.model && reach.model !== true ? reach.model : null, choice.effort && reach.effort !== true ? reach.effort : null].filter(Boolean))];

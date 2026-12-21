@@ -22,7 +22,7 @@
 //              Every other route falls back to it.
 
 import { appHandoff, buildBrowserParts, buildDocument, CUSTOM, DEFAULT_BULLETS, isLength } from './prompt.js';
-import { APP_NAMES, availableRoutes, choiceKeys, claudeFullId, cleanChoice, DEFAULT_PROVIDER, editorIdOf, isEditorRoute, isProvider, newestClaudeIds, pickRoute, PROVIDERS, routeKey, routeLabels, routeName, WEB, webChoice } from './routes.js';
+import { APP_NAMES, availableRoutes, choiceKeys, claudeFullId, cleanChoice, DEFAULT_PROVIDER, defaultKeys, editorIdOf, isEditorRoute, isProvider, newestClaudeIds, pickRoute, PROVIDERS, routeKey, routeLabels, routeName, WEB, webChoice, withDefaults } from './routes.js';
 
 export { availableRoutes, pickRoute, ROUTES } from './routes.js';
 
@@ -75,20 +75,20 @@ export function olderVersion(version, minimum) {
 
 // The model to use: the one asked for, else the stored one, else Claude.
 async function storedChoices(requested) {
-  const choiceNames = PROVIDERS.flatMap((p) => Object.values(choiceKeys(p)));
+  const choiceNames = PROVIDERS.flatMap((p) => [...Object.values(choiceKeys(p)), ...Object.values(defaultKeys(p))]);
   const stored = await chrome.storage.local.get(['forceRoute', 'provider', 'claudeSeen', ...PROVIDERS.map(routeKey), ...choiceNames]);
   const provider = isProvider(requested) ? requested : isProvider(stored.provider) ? stored.provider : DEFAULT_PROVIDER;
   const preferences = Object.fromEntries(PROVIDERS.map((p) => [p, stored[routeKey(p)] || null]));
-  // The model and effort the popup picked per provider; empty means Default.
-  const picked = Object.fromEntries(PROVIDERS.map((p) => [p, { model: stored[choiceKeys(p).model] || null, effort: stored[choiceKeys(p).effort] || null }]));
-  return { provider, preferences, picked, claudeSeen: stored.claudeSeen || {}, forceRoute: stored.forceRoute };
+  // The model and effort the popup picked per provider; empty means Default, which Settings may define.
+  const pairs = (keysOf) => Object.fromEntries(PROVIDERS.map((p) => [p, { model: stored[keysOf(p).model] || null, effort: stored[keysOf(p).effort] || null }]));
+  return { provider, preferences, picked: pairs(choiceKeys), setDefaults: pairs(defaultKeys), claudeSeen: stored.claudeSeen || {}, forceRoute: stored.forceRoute };
 }
 
 // refresh: the popup asks the helper to re-read slow model lists (agy models); a summary never waits on that.
 async function detectRoute(requestedProvider, refresh = false) {
-  const { provider, preferences, picked, claudeSeen, forceRoute } = await storedChoices(requestedProvider);
+  const { provider, preferences, picked, setDefaults, claudeSeen, forceRoute } = await storedChoices(requestedProvider);
   const preference = preferences[provider];
-  const finish = (r) => ({ ...r, provider, preferences, preference, claudeSeen: newestClaudeIds(claudeSeen, r.detect?.catalog?.claude), choices: Object.fromEntries(PROVIDERS.map((p) => [p, cleanChoice(p, r.detect, picked[p])])), labels: routeLabels(provider, r.detect), available: availableRoutes(r.detect, provider), chosen: pickRoute(availableRoutes(r.detect, provider), preference) });
+  const finish = (r) => ({ ...r, provider, preferences, preference, claudeSeen: newestClaudeIds(claudeSeen, r.detect?.catalog?.claude), defaults: Object.fromEntries(PROVIDERS.map((p) => [p, cleanChoice(p, r.detect, setDefaults[p])])), choices: Object.fromEntries(PROVIDERS.map((p) => [p, cleanChoice(p, r.detect, picked[p], setDefaults[p])])), labels: routeLabels(provider, r.detect), available: availableRoutes(r.detect, provider), chosen: pickRoute(availableRoutes(r.detect, provider), preference) });
   // Developer override, see README.
   if (forceRoute === 'browser') return finish({ route: 'browser', detect: null, host: false, error: 'forced to the website by forceRoute' });
   try {
@@ -293,9 +293,8 @@ async function summarizeTab(tab, options = {}) {
     const detection = await detectRoute(options.provider);
     const { provider, labels } = detection;
     const route = pickRoute(detection.available, options.route ?? detection.preference);
-    const choice = 'model' in options || 'effort' in options
-      ? cleanChoice(provider, detection.detect, { model: options.model, effort: options.effort })
-      : detection.choices?.[provider] || { model: null, effort: null };
+    const picked = 'model' in options || 'effort' in options ? { model: options.model, effort: options.effort } : detection.choices?.[provider];
+    const choice = withDefaults(provider, detection.detect, picked, detection.defaults?.[provider]);
     const claudeSeen = detection.claudeSeen || {};
     const site = WEB[provider].site;
     let fallbackReason = null;
@@ -358,7 +357,7 @@ async function summarizeTab(tab, options = {}) {
 // An unpacked extension reads its files from the repo folder, but the browser keeps
 // running the background script it loaded. After a git pull the extension reloads
 // itself, once no summary or website handoff is in flight (a reload clears them).
-const CODE_FILES = ['manifest.json', 'background.js', 'prompt.js', 'routes.js', 'popup.html', 'popup.js', 'popup.css', 'offscreen.html', 'offscreen.js', 'content/youtube.js', 'content/chat.js'];
+const CODE_FILES = ['manifest.json', 'background.js', 'prompt.js', 'routes.js', 'popup.html', 'popup.js', 'popup.css', 'options.html', 'options.js', 'options.css', 'offscreen.html', 'offscreen.js', 'content/youtube.js', 'content/chat.js'];
 const CODE_CHECK_MINUTES = 5;
 
 export async function codeFingerprint() {
