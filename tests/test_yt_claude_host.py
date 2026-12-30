@@ -767,10 +767,11 @@ CODEX = {"path": "/bin/codex", "exe": "codex", "name": "Codex CLI", "args": []}
 
 def test_provider_clis_prefers_antigravity_over_gemini_and_marks_missing(host):
     clis = host.provider_clis({"claude": "/bin/claude", "agy": "/bin/agy", "gemini": "/bin/gemini", "codex": None})
-    assert clis["claude"] == {"path": "/bin/claude", "exe": "claude", "name": "Claude Code", "args": []}
+    assert clis["claude"] == {"path": "/bin/claude", "exe": "claude", "name": "Claude Code", "args": ["--allowedTools=WebSearch"]}
     assert clis["gemini"] == AGY
     assert clis["codex"] is None
     assert host.provider_clis({"gemini": "/bin/gemini"})["gemini"]["exe"] == "gemini"
+    assert host.provider_clis({"codex": "/bin/codex"})["codex"]["args"] == ["-c", "web_search=live"]
 
 
 def test_find_executables_asks_the_login_shell_once(host, monkeypatch):
@@ -845,8 +846,9 @@ def test_open_codex_app_starts_a_background_codex_run_with_the_choice(host, monk
     argv = popen_log[0]["argv"]
     assert argv[1:3] == [str(host.HOST_SCRIPT), "--codex-app-run"]
     job = json.loads(Path(argv[3]).read_text(encoding="utf-8"))
-    assert job["argv"][:10] == ["/bin/codex", "exec", "--json", "--skip-git-repo-check", "--sandbox", "read-only", "--disable", "hooks", "--cd", str(host.DATA_DIR)]
-    assert job["argv"][10:14] == ["-m", "gpt-6.1-terra", "-c", "model_reasoning_effort=high"]
+    assert job["argv"][:10] == ["/bin/codex", "exec", "--json", "--skip-git-repo-check", "--sandbox", "read-only", "--disable", "hooks", "-c", "web_search=live"]
+    assert job["argv"][10:12] == ["--cd", str(host.DATA_DIR)]
+    assert job["argv"][12:16] == ["-m", "gpt-6.1-terra", "-c", "model_reasoning_effort=high"]
     assert job["argv"][-1] == job["prompt"] and job["prompt"].startswith("Summarize the YouTube video in ")
     assert Path(reply["transcript_path"]).read_text(encoding="utf-8") == DOC
 

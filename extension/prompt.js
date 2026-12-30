@@ -35,16 +35,17 @@ export function taskText(bullets) {
     `- The last bullet: what the creator wants the viewer to take away or do.`,
     '- Each bullet: at most 20 words, plain words. Keep names and numbers; drop filler.',
     '- Write the bullets from the transcript only. They report what the video says, even where it is wrong. Write in English.',
-    '- Then check each bullet against sources outside the video. Search the web if you have a search tool; if not, use what you know.',
+    '- Then fact-check: search the web for every bullet that states a fact, before you give its verdict. Your memory is not a source; it can be out of date.',
+    '- Go by the newest reliable sources, and mind the dates. If a claim was true when the video was made but is not today, it is Inaccurate: say what is true now.',
     '- End each bullet with one verdict in square brackets. It does not count toward the 20 words:',
     '  - [Accurate: source]: a reliable source confirms it.',
     '  - [Inaccurate: what is true, source]: a reliable source contradicts it.',
     '  - [Disputed: the disagreement, source]: reliable sources disagree.',
-    '  - [Unverified]: you could not confirm it either way. Use this instead of guessing, and for anything newer than your knowledge that you did not search.',
+    '  - [Unverified]: you searched and could not confirm it either way, or could not search. Never guess.',
     '  - [No claim]: an opinion, a prediction, a personal story or an instruction.',
     '- A bullet that pairs a fact with the creator\'s view gets the verdict on the fact.',
-    '- A source is a name or a link. Link only a page a search returned; never make one up. Keep the other words in the brackets to 15.',
-    '- Last line: "Checked with web search." or "Checked from memory, no web search."',
+    '- A source is a name with its date, or a link. Use only pages this search returned; never make one up. Keep the other words in the brackets to 15.',
+    '- Last line: "Checked with web search on (today\'s date)." or "Not fact-checked: web search was not available. Turn it on and run this again."',
     '- Output only the title line, the bullets and that last line. No intro, no notes.',
   ].join('\n');
 }
@@ -60,8 +61,14 @@ export function instructionsFor(length, customPrompt) {
   return text || defaultCustomPrompt();
 }
 
+// Today by this computer's clock, as 2026-12-21: a model does not reliably know the date, and "newest" needs one.
+export function today(now = new Date()) {
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+}
+
 export function detailsText(video) {
   const lines = [
+    `- Today's date: ${today()}`,
     `- Title: ${video.title || 'unknown'}`,
     `- Channel: ${video.channel || 'unknown'}`,
     `- URL: ${video.url}`,

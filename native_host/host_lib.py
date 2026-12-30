@@ -60,7 +60,7 @@ from pathlib import Path
 ###############################################################################
 
 HOST_NAME = "com.ytclaude.summarizer"
-HOST_VERSION = "1.10.0"
+HOST_VERSION = "1.11.0"
 IS_WINDOWS = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
 DATA_DIR = Path(os.environ.get("YT_SUMMARY_HOME") or os.environ.get("YT_CLAUDE_HOME") or Path.home() / ".yt-summary")  # install.py moves ~/.yt-claude-summary here
@@ -109,12 +109,13 @@ T3_BUNDLES = ("T3 Code (Alpha).app", "T3 Code.app")
 T3_OPEN_URL = "t3code://app"                                     # opens T3 Code; its links carry no prompt
 PROVIDERS = ("claude", "gemini", "codex")
 DEFAULT_PROVIDER = "claude"
+CODEX_LIVE_SEARCH = ("-c", "web_search=live")                       # Codex's own default, "cached", answers from a stored copy of the web
 # (provider, executable and Herdr agent kind, name, arguments before the prompt), in preference order.
 CLI_TOOLS = (
-    ("claude", "claude", "Claude Code", ()),
+    ("claude", "claude", "Claude Code", ("--allowedTools=WebSearch",)),   # the fact check never waits on a prompt; "=" keeps it from taking the next argument
     ("gemini", "agy", "Antigravity CLI", ("-i",)),
     ("gemini", "gemini", "Gemini CLI", ("-i",)),
-    ("codex", "codex", "Codex CLI", ()),
+    ("codex", "codex", "Codex CLI", CODEX_LIVE_SEARCH),
 )
 MISSING_CLI = {
     "claude": "Claude Code is not installed on this machine.",
@@ -907,7 +908,7 @@ def codex_app_link(prompt: str, workspace: Path) -> str:
 def codex_exec_argv(codex: str, prompt: str, model: str | None, effort: str | None) -> list[str]:
     """One Codex run in DATA_DIR that may read but not write, without the user's hooks (a hook could archive the thread)."""
     return [codex, "exec", "--json", "--skip-git-repo-check", "--sandbox", "read-only", "--disable", "hooks",
-            "--cd", str(DATA_DIR), *choice_args("codex", model, effort), prompt]
+            *CODEX_LIVE_SEARCH, "--cd", str(DATA_DIR), *choice_args("codex", model, effort), prompt]
 
 
 def codex_thread_link(thread_id: str) -> str:

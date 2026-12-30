@@ -351,10 +351,10 @@ test('a long transcript goes on the clipboard through the offscreen document; th
   const open = seen.find((m) => m.type === 'open-app');
   assert.match(open.prefill, /^Summarize this YouTube video in exactly 5 bullet points/);
   assert.match(open.prefill, /The video details and the full transcript follow\.\n\n$/);
-  assert.ok(open.prefill.length < 2000);
+  assert.ok(open.prefill.length < 2500);
   assert.deepEqual(chrome._offscreenOpts.reasons, ['CLIPBOARD']);
   assert.equal(chrome._offscreenOpen, false);
-  assert.match(chrome.runtime._copied[0], /^VIDEO\n- Title: Intro to LLMs/);
+  assert.match(chrome.runtime._copied[0], /^VIDEO\n- Today's date: \d{4}-\d\d-\d\d\n- Title: Intro to LLMs/);
   assert.ok(chrome.runtime._copied[0].endsWith(LONG_TRANSCRIPT));
   assert.match(chrome._notifications.at(-1).message, /transcript is on the clipboard\. Press Cmd\+V, then Enter\.$/);
 });
@@ -424,10 +424,20 @@ test('the default instructions summarize from the transcript, then ask for one v
     const text = prompt.taskText(bullets);
     assert.match(text, new RegExp(`^Summarize this YouTube video in exactly ${bullets} bullet points, then fact-check each bullet\\.`));
     assert.match(text, /bullets from the transcript only/);
-    assert.match(text, /sources outside the video/);
+    assert.match(text, /search the web for every bullet that states a fact, before you give its verdict\. Your memory is not a source/);
+    assert.match(text, /newest reliable sources/);
+    assert.doesNotMatch(text, /use what you know|from memory/);          // no way out of searching
     for (const verdict of prompt.VERDICTS) assert.ok(text.includes(`  - [${verdict}`), verdict);
-    assert.match(text, /"Checked with web search\." or "Checked from memory, no web search\."/);
+    assert.match(text, /"Checked with web search on \(today's date\)\." or "Not fact-checked: web search was not available\./);
   }
+});
+
+test('every route is told today\'s date, so the newest source can be told from an old one', () => {
+  assert.equal(prompt.today(new Date(2027, 0, 5, 23, 59)), '2027-01-05');
+  const video = { title: 'T', channel: 'C', url: 'u', transcript: 'x' };
+  const line = `- Today's date: ${prompt.today()}`;
+  assert.ok(prompt.buildDocument(video, 5).includes(line));
+  assert.ok(prompt.buildBrowserParts(video, 'custom', 'my own question').attachment.includes(line));
 });
 
 test('the default instructions carry the creator\'s point of view, not only the facts', () => {
@@ -663,10 +673,10 @@ test('a stored choice this machine cannot use falls back to Web and the detail l
   assert.equal(bg.pickRoute({ browser: true, herdr: false }, 'herdr'), 'browser');
 });
 
-test('the manifest version is 1.13.0', async () => {
+test('the manifest version is 1.14.0', async () => {
   const { readFile } = await import('node:fs/promises');
   const manifest = JSON.parse(await readFile(new URL('../extension/manifest.json', import.meta.url), 'utf8'));
-  assert.equal(manifest.version, '1.13.0');
+  assert.equal(manifest.version, '1.14.0');
 });
 
 // ---- model choice: Claude (default), Gemini, Codex ----
