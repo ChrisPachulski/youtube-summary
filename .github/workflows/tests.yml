@@ -34,4 +34,4 @@ jobs:
         env:
           YT_SUMMARY_WINDOWS_SMOKE: '1'
           YT_SUMMARY_REX_SMOKE: '1'
-      - run: node --test tests/extension.test.mjs
+      - run: node --test tests/extension.test.mjs tests/ios_server.test.mjs
