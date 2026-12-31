@@ -49,10 +49,10 @@ test('Claude at Default is sent whole by the app action, however long', () => {
   assert.match(out.send, /exactly 5 bullet points[\s\S]*word word/);
 });
 
-test('Gemini gets everything on the clipboard and opens by link; the web choice opens the page', () => {
+test('Gemini gets everything through the share sheet; the web choice opens the page', () => {
   const g = handoff(answersOf('gemini~5'), video('short words'), 'http://page');
-  assert.equal(g.url, 'https://gemini.google.com/app');
-  assert.match(g.clip, /exactly 5 bullet points[\s\S]*short words/);
+  assert.deepEqual(Object.keys(g), ['share']);
+  assert.match(g.share, /^Ignore the line above[\s\S]*exactly 5 bullet points[\s\S]*short words/);
   assert.deepEqual(handoff(answersOf('web~5~~'), video('x'), 'http://page'), { url: 'http://page' });
 });
 

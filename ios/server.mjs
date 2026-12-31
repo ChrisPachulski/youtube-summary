@@ -1,7 +1,7 @@
 // iPhone door for the Summarize Shortcut. Every path needs k=<token>:
 //   /step?u=<youtube link>&s=<state>&c=<line>  one round of the menu, as JSON. Either {ask, menu, state}: show
 //       the menu and call again with the line picked; or {url, clip}: the link to open, and text
-//       for the clipboard; or {send}: the message for the Claude app's own "Ask Claude" action. The Shortcut only loops, so menus change here without a new Shortcut.
+//       for the clipboard; or {send}: the message for the Claude app's own "Ask Claude" action; or {share}: text for the share sheet. The Shortcut only loops, so menus change here without a new Shortcut.
 //   /prompt                       GET reads the custom prompt, POST {"text"} saves it
 //   /s?u=<youtube link>&s=<state>  the fallback: a page that refreshes until this server's own summary is ready
 // Runs on the NAS, bound to its Tailscale address only. prompt.mjs and routes.mjs are copies of extension/prompt.js and routes.js.
@@ -38,11 +38,13 @@ const withModel = (model) => (model ? 'model=' + param(model) + '&' : '');
 export const APPS = {
   claude: { name: 'Claude', provider: 'claude', sends: true, link: (q, model) => 'claude://claude.ai/new?' + withModel(claudeFullId(model)) + 'q=' + param(q) },
   chatgpt: { name: 'ChatGPT', link: (q) => 'https://chatgpt.com/?q=' + param(q) }, // the app ignores ?model= (tried 2026-12-31)
-  gemini: { name: 'Gemini', paste: 'https://gemini.google.com/app' }, // no link fills its message box, so everything is copied
+  gemini: { name: 'Gemini', shares: true }, // no link fills its message box (?q= tried 2026-12-31), its "Ask Gemini" share option does
   web: { name: 'Web page', provider: 'claude', effort: true },
 };
 export const LINK_MAX = Number(process.env.YT_LINK_MAX || 30000);
 
+// Gemini puts "Tell me more about this in 1 paragraph." above whatever is shared to it.
+const SHARE_FIRST = 'Ignore the line above, the share sheet added it. Do only this:\n\n';
 const LENGTHS = { 5: '5 bullets', 10: '10 bullets', [CUSTOM]: 'Custom prompt' };
 const AGAIN = 'Again: ';
 
@@ -98,9 +100,9 @@ export function handoff([app, length, model], video, pageUrl, customPrompt) {
   if (app === 'web') return { url: pageUrl };
   const { instruction, attachment } = buildBrowserParts(video, length === CUSTOM ? CUSTOM : Number(length), customPrompt);
   const text = instruction + attachment;
-  const { link, paste, sends } = APPS[app];
+  const { link, shares, sends } = APPS[app];
   if (sends && !model) return { send: text };
-  if (paste) return { url: paste, clip: text };
+  if (shares) return { share: SHARE_FIRST + text };
   const whole = link(text, model);
   if (text.length <= APP_PREFILL_MAX_CHARS && whole.length <= LINK_MAX) return { url: whole };
   return { url: link(instruction, model), clip: attachment };
