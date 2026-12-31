@@ -19,7 +19,7 @@ const video = (transcript) => ({ videoId: 'abcdefghijk', url: 'https://www.youtu
 const q = (out) => new URL(out.url).searchParams;
 
 test('a short video goes whole into the app link', () => {
-  for (const [state, start] of [['claude~5~', 'claude://claude.ai/new?q='], ['chatgpt~5~', 'https://chatgpt.com/?q=']]) {
+  for (const [state, start] of [['claude~5~sonnet', 'claude://claude.ai/new?model=claude-sonnet-'], ['chatgpt~5', 'https://chatgpt.com/?q=']]) {
     const out = handoff(answersOf(state), video('short words'), 'http://page');
     assert.ok(out.url.startsWith(start));
     assert.match(q(out).get('q'), /exactly 5 bullet points[\s\S]*short words/);
@@ -32,16 +32,21 @@ test('version, length and custom prompt reach the link', () => {
   const claude = handoff(answersOf('claude~10~opus'), video('x'), 'http://page');
   assert.match(q(claude).get('model'), /^claude-opus-\d/);
   assert.match(q(claude).get('q'), /exactly 10 bullet points/);
-  const gpt = handoff(answersOf('chatgpt~custom~gpt-6.2-sol'), video('x'), 'http://page', 'Only the jokes');
-  assert.equal(q(gpt).get('model'), 'gpt-6.2-sol');
+  const gpt = handoff(answersOf('chatgpt~custom'), video('x'), 'http://page', 'Only the jokes');
   assert.match(q(gpt).get('q'), /^Only the jokes/);
 });
 
 test('a long video keeps the task in the link and puts the transcript on the clipboard', () => {
-  const out = handoff(answersOf('claude~5~'), video('word '.repeat(20000)), 'http://page');
+  const out = handoff(answersOf('claude~5~opus'), video('word '.repeat(20000)), 'http://page');
   assert.ok(out.url.length < LINK_MAX);
   assert.match(q(out).get('q'), /exactly 5 bullet points/);
   assert.match(out.clip, /word word/);
+});
+
+test('Claude at Default is sent whole by the app action, however long', () => {
+  const out = handoff(answersOf('claude~5~'), video('word '.repeat(20000)), 'http://page');
+  assert.deepEqual(Object.keys(out), ['send']);
+  assert.match(out.send, /exactly 5 bullet points[\s\S]*word word/);
 });
 
 test('Gemini gets everything on the clipboard and opens by link; the web choice opens the page', () => {
@@ -63,7 +68,9 @@ function walk(picks, last) {
 
 test('the menu asks for assistant, length, version and, where it applies, effort', () => {
   assert.deepEqual(walk([]).menu, ['Claude', 'ChatGPT', 'Gemini', 'Web page']);
-  assert.deepEqual(walk(['Claude', '10 bullets', 'Opus 5.6']).answers, ['claude', '10', 'opus']);
+  assert.deepEqual(walk(['Claude', '10 bullets', 'Opus 5.6 (fact-checked, you tap send)']).answers, ['claude', '10', 'opus']);
+  assert.deepEqual(walk(['Claude', '5 bullets', 'Default (sends itself, no fact-check)']).answers, ['claude', '5', '']);
+  assert.deepEqual(walk(['ChatGPT', '5 bullets']).answers, ['chatgpt', '5']);
   assert.deepEqual(walk(['Gemini', 'Custom prompt']).answers, ['gemini', 'custom']);
   assert.deepEqual(walk(['Web page', '5 bullets', 'Sonnet 5.6', 'High']).answers, ['web', '5', 'sonnet', 'high']);
 });

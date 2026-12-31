@@ -1,7 +1,7 @@
 // iPhone door for the Summarize Shortcut. Every path needs k=<token>:
 //   /step?u=<youtube link>&s=<state>&c=<line>  one round of the menu, as JSON. Either {ask, menu, state}: show
 //       the menu and call again with the line picked; or {url, clip}: the link to open, and text
-//       for the clipboard. The Shortcut only loops, so menus change here without a new Shortcut.
+//       for the clipboard; or {send}: the message for the Claude app's own "Ask Claude" action. The Shortcut only loops, so menus change here without a new Shortcut.
 //   /prompt                       GET reads the custom prompt, POST {"text"} saves it
 //   /s?u=<youtube link>&s=<state>  the fallback: a page that refreshes until this server's own summary is ready
 // Runs on the NAS, bound to its Tailscale address only. prompt.mjs and routes.mjs are copies of extension/prompt.js and routes.js.
@@ -32,10 +32,12 @@ const stored = (name) => new URL('./' + name, import.meta.url);
 // Dots are encoded too: iOS reads every "name.com" in the text as a site and would ask for permission per video.
 const param = (q) => encodeURIComponent(q).replaceAll('.', '%2E');
 const withModel = (model) => (model ? 'model=' + param(model) + '&' : '');
+// Links only fill the message box. "Ask Claude" sends, but takes no version and had no web search, so it runs the Default choice; the
+// ChatGPT and Gemini apps have no action that takes a message (looked 2026-12-31).
 // provider: whose version list to offer. effort: only where something reads it.
 export const APPS = {
-  claude: { name: 'Claude', provider: 'claude', link: (q, model) => 'claude://claude.ai/new?' + withModel(claudeFullId(model)) + 'q=' + param(q) },
-  chatgpt: { name: 'ChatGPT', provider: 'codex', link: (q, model) => 'https://chatgpt.com/?' + withModel(model) + 'q=' + param(q) },
+  claude: { name: 'Claude', provider: 'claude', sends: true, link: (q, model) => 'claude://claude.ai/new?' + withModel(claudeFullId(model)) + 'q=' + param(q) },
+  chatgpt: { name: 'ChatGPT', link: (q) => 'https://chatgpt.com/?q=' + param(q) }, // the app ignores ?model= (tried 2026-12-31)
   gemini: { name: 'Gemini', paste: 'https://gemini.google.com/app' }, // no link fills its message box, so everything is copied
   web: { name: 'Web page', provider: 'claude', effort: true },
 };
@@ -48,10 +50,11 @@ const AGAIN = 'Again: ';
 export function question([app, length, model, ...rest]) {
   if (!app) return { ask: 'Summarize with', options: Object.entries(APPS).map(([id, a]) => [a.name, id]) };
   if (!length) return { ask: 'Length', options: Object.entries(LENGTHS).map(([id, name]) => [name, id]) };
-  const { provider, effort } = APPS[app];
+  const { provider, effort, sends } = APPS[app];
   if (provider && model === undefined) {
-    const versions = modelChoices(provider).map((m) => [versionName(provider, m.id), m.id]);
-    return { ask: 'Version', options: [[effort ? 'Default (Sonnet)' : 'Default (picked in the app)', ''], ...versions] };
+    const tap = sends ? ' (fact-checked, you tap send)' : '';
+    const versions = modelChoices(provider).map((m) => [versionName(provider, m.id) + tap, m.id]);
+    return { ask: 'Version', options: [[sends ? 'Default (sends itself, no fact-check)' : 'Default (Sonnet)', ''], ...versions] };
   }
   if (effort && !rest.length) return { ask: 'Effort', options: [['Default', ''], ...effortChoices(provider, null, model).map((e) => [EFFORT_NAMES[e], e])] };
   return null;
@@ -95,7 +98,8 @@ export function handoff([app, length, model], video, pageUrl, customPrompt) {
   if (app === 'web') return { url: pageUrl };
   const { instruction, attachment } = buildBrowserParts(video, length === CUSTOM ? CUSTOM : Number(length), customPrompt);
   const text = instruction + attachment;
-  const { link, paste } = APPS[app];
+  const { link, paste, sends } = APPS[app];
+  if (sends && !model) return { send: text };
   if (paste) return { url: paste, clip: text };
   const whole = link(text, model);
   if (text.length <= APP_PREFILL_MAX_CHARS && whole.length <= LINK_MAX) return { url: whole };
